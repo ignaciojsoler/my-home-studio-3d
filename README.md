@@ -1,8 +1,8 @@
 # Home Studio 3D
 
 Web viewer for an isometric home studio modeled in Blender, running in real time
-on Three.js. The room can be orbited, and the lighting switches between an
-afternoon and a night mood.
+on Three.js. The room can be orbited, and the lighting switches between three
+times of day: day, sunset and night.
 
 ## Running it
 
@@ -36,15 +36,38 @@ lighting. Everything below is reconstructed in `src/main.js`:
 - **Orthographic camera**, which is what preserves the render's isometric
   projection. The model's walls sit at `+X` (the window one) and `-Z` (the desk
   one), so the view opens on the open corner, `(-X, +Z)`.
-- **Lights.** The window is a mesh on a solid wall, with no opening cut through
-  it: a light placed outside is blocked entirely by the wall. The key comes in
-  through the open corner, high and warm, alongside a cool fill and a hemisphere
-  ambient. The desk lamp is a `PointLight` placed from the `Luz_lampara` mesh.
+- **Three moods** — day, sunset and night — defined in the `MOODS` table. Each
+  one sets the backdrop color, the key's angle and warmth, a rim light along the
+  outside of the walls, and how strongly the practicals burn. Switching eases
+  between them rather than snapping.
+- **Key light through the window.** The walls receive shadows but never cast
+  them: there is no opening cut through the window, so a casting wall would block
+  any light aimed in from outside and leave the room black. With casting off, the
+  key rakes in from `+X` the way it does in the render — lighting the desk wall
+  while the window wall itself falls into shadow. Lowering the key at sunset is
+  what stretches the chair's shadow across the rug.
+- **Practicals.** The desk lamp and the globe lamp are point lights placed from
+  the `Luz_lampara` and `Foco` meshes. The monitor, the two bulbs and the LED
+  strip under the desk are emissive materials driven per mood, so at night the
+  room is lit mostly by its own fixtures.
 - **Environment.** `RoomEnvironment` supplies the speculars on metals and
   plastics, but at full strength it lights everything evenly and flattens the
-  scene — it runs at `0.28` via `scene.environmentIntensity`.
+  scene — it stays low, and drops further after dark.
+- **Tone mapping.** Khronos PBR Neutral. ACES and AgX both desaturate hard here:
+  the cream walls go gray and the guitar loses its red.
 - **Helper meshes switched off.** `Bg_dia`, `Bg_noche` and `Luz_cubo` only work
   from Blender's fixed camera; once you orbit they cut through the scene.
+
+### Keeping it cheap
+
+Nothing in the room moves, and shadow maps do not depend on the camera, so they
+are only redrawn while a mood change is easing the lights
+(`renderer.shadowMap.autoUpdate = false`). The desk lamp also stops casting when
+it is off, which skips the six cube-face passes a shadowed point light costs.
+
+Together that takes a settled frame from 743 draw calls and 1.08M triangles down
+to 225 and 330k — so the extra lights that make the moods read cost nothing once
+the transition is over.
 
 ## Deploying
 

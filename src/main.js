@@ -7,31 +7,105 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 const MODEL_URL = 'models/home-studio.glb';
 
 /**
- * The two moods mirror the Blender renders: a daytime one with warm afternoon
- * light, and a night one carried by the desk lamp.
+ * The three moods mirror the Blender renders: midday, sunset and night.
+ *
+ * What separates them is not just overall brightness. Each one changes the
+ * backdrop color, the angle and warmth of the key, the rim along the outside of
+ * the walls, and which practicals are actually on -- at night the room is lit by
+ * the desk lamp, the globe lamp and the monitor, and almost nothing else.
+ *
+ * `keyDirection` is a direction, not a position; it gets scaled to the room on
+ * every write. A lower Y rakes the light across the floor and stretches the
+ * shadows, which is what sells the sunset.
  */
 const MOODS = {
   day: {
-    background: 0x3f4a52,
-    key: { color: 0xffd7ac, intensity: 2.2 },
-    fill: { color: 0xbcd4e6, intensity: 0.35 },
-    ambient: { sky: 0xd6e4f0, ground: 0x8a6b4a, intensity: 0.9 },
-    lamp: 0.6,
+    background: 0x8b9aa1,
     exposure: 1.0,
+    envIntensity: 0.42,
+    keyColor: 0xfff0d6,
+    keyIntensity: 2.6,
+    // High, and in through the window like the sunset key, so the floor picks up
+    // the same sunlit patch the render has.
+    keyDirection: [1, 2.1, 0.5],
+    fillColor: 0xc2d8ea,
+    fillIntensity: 0.4,
+    skyColor: 0xdae7f2,
+    groundColor: 0x9c7a52,
+    ambientIntensity: 0.95,
+    rimColor: 0x9fb4c4,
+    rimIntensity: 0.5,
+    lampIntensity: 0.0,
+    globeIntensity: 0.0,
+    screenGlow: 1.0,
+    bulbGlow: 0.15,
+    ledGlow: 0.2,
+  },
+  sunset: {
+    background: 0x3b2b4d,
+    exposure: 1.05,
+    envIntensity: 0.13,
+    keyColor: 0xff9445,
+    keyIntensity: 2.9,
+    // In through the window (+X) and across the room, low enough to rake the
+    // floor. This is what lights the desk wall while the window wall falls dark.
+    keyDirection: [1, 1.05, 0.55],
+    fillColor: 0x6d4d9c,
+    fillIntensity: 0.22,
+    skyColor: 0x8a5c46,
+    groundColor: 0x2c1830,
+    ambientIntensity: 0.2,
+    rimColor: 0xc9a34f,
+    rimIntensity: 1.1,
+    lampIntensity: 1.6,
+    globeIntensity: 0.5,
+    screenGlow: 1.6,
+    bulbGlow: 1.3,
+    ledGlow: 1.0,
   },
   night: {
-    background: 0x171a20,
-    key: { color: 0x6b83b8, intensity: 0.3 },
-    fill: { color: 0x2f3a52, intensity: 0.15 },
-    ambient: { sky: 0x33405c, ground: 0x140f0a, intensity: 0.35 },
-    lamp: 3.2,
-    exposure: 1.2,
+    background: 0x090b12,
+    exposure: 1.15,
+    envIntensity: 0.06,
+    keyColor: 0x5f7bb5,
+    keyIntensity: 0.22,
+    keyDirection: [-1, 1.5, 1],
+    fillColor: 0x33507e,
+    fillIntensity: 0.18,
+    skyColor: 0x223050,
+    groundColor: 0x0d0a08,
+    ambientIntensity: 0.16,
+    rimColor: 0x3f5da8,
+    rimIntensity: 1.5,
+    lampIntensity: 3.4,
+    globeIntensity: 2.0,
+    screenGlow: 2.4,
+    bulbGlow: 2.6,
+    ledGlow: 2.2,
   },
 };
 
-// Desk lamp mesh, used to place the warm point light. The Blender object names
-// carry spaces, which GLTFLoader turns into underscores.
-const LAMP_NODE = 'Luz_lampara';
+const DEFAULT_MOOD = 'day';
+
+// How long a mood change takes to settle, in seconds.
+const MOOD_TRANSITION = 0.7;
+
+// Meshes whose position drives a light. GLTFLoader turns the spaces in the
+// Blender object names into underscores.
+const DESK_LAMP_NODE = 'Luz_lampara';
+const GLOBE_LAMP_NODE = 'Foco';
+
+/**
+ * Materials that act as light sources in the scene. The two bulbs share a single
+ * material, so the desk lamp and the globe lamp glow together. `Wallpaper`
+ * already carries the monitor image as an emissive texture; the other two have
+ * no emissive color of their own, so we give them one to drive.
+ */
+const EMISSIVE_SLOTS = {
+  screenGlow: { material: 'Wallpaper', color: 0xffffff },
+  bulbGlow: { material: 'Lampara redonda', color: 0xffd9a0 },
+  ledGlow: { material: 'Tira led', color: 0xffab5e },
+};
 
 /**
  * Helper meshes from the .blend: the background backdrops and the box that used
@@ -42,13 +116,28 @@ const LAMP_NODE = 'Luz_lampara';
  */
 const BACKDROP_NODES = ['Bg_dia', 'Bg_noche', 'Luz_cubo'];
 
+/**
+ * The walls receive shadows but never cast them. There is no opening cut through
+ * the window, so a wall that casts would block any light aimed in from outside
+ * and leave the room black. With casting off, the sunset key can come in through
+ * the window the way it does in the render: it rakes the desk wall while leaving
+ * the window wall itself in shadow, and the furniture still casts normally.
+ */
+const NON_CASTING_NODES = ['Pared', 'Pared_2'];
+
 const canvas = document.querySelector('#scene');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// The room never moves, so the shadow maps are only redrawn while a mood change
+// is easing the lights. See the render loop.
+renderer.shadowMap.autoUpdate = false;
+// Khronos PBR Neutral. ACES and AgX both desaturate hard here -- the cream walls
+// go gray and the guitar loses its red -- while Neutral rolls off the highlights
+// without draining the color out of the reference renders.
+renderer.toneMapping = THREE.NeutralToneMapping;
 
 const scene = new THREE.Scene();
 
@@ -85,19 +174,29 @@ scene.add(fillLight);
 const ambientLight = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
 scene.add(ambientLight);
 
-// Warm desk lamp light, positioned once the model has loaded.
-const lampLight = new THREE.PointLight(0xffb867, 0, 9, 2);
-lampLight.castShadow = true;
-lampLight.shadow.mapSize.set(1024, 1024);
-lampLight.shadow.bias = -0.005;
-scene.add(lampLight);
+// Grazes the outside of the walls from behind the room, which is what draws the
+// colored edge along their top rim -- cool blue at night, gold at sunset. It
+// casts no shadow, so it costs almost nothing.
+const rimLight = new THREE.DirectionalLight(0xffffff, 0);
+rimLight.position.set(9, 11, -9);
+scene.add(rimLight);
+
+// The two practicals, positioned from their meshes once the model has loaded.
+// Only the desk lamp casts shadows; the globe is a glow, not a key.
+const deskLampLight = new THREE.PointLight(0xffb867, 0, 9, 2);
+deskLampLight.castShadow = true;
+deskLampLight.shadow.mapSize.set(1024, 1024);
+deskLampLight.shadow.bias = -0.005;
+scene.add(deskLampLight);
+
+const globeLampLight = new THREE.PointLight(0xffdfae, 0, 6, 2);
+scene.add(globeLampLight);
 
 // Soft highlights on metals and plastics, without pulling in an external HDRI.
 // At full strength this environment lights everything evenly and flattens the
-// scene out completely, so it is dialed right down and only feeds the speculars.
+// scene out completely, so it stays low and only feeds the speculars.
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.28;
 
 // --- Model loading ---
 
@@ -109,6 +208,8 @@ const dracoLoader = new DRACOLoader();
 const gltfLoader = new GLTFLoader().setDRACOLoader(dracoLoader);
 
 const backdrops = new Set();
+/** Mood key -> the material it drives, for the ones present in this export. */
+const emissiveMaterials = new Map();
 
 let frameRadius = 10;
 
@@ -116,15 +217,29 @@ gltfLoader.load(
   MODEL_URL,
   (gltf) => {
     const model = gltf.scene;
+    const slotsByMaterial = new Map(
+      Object.entries(EMISSIVE_SLOTS).map(([slot, { material }]) => [material, slot]),
+    );
 
     model.traverse((object) => {
       if (!object.isMesh) return;
       object.castShadow = true;
       object.receiveShadow = true;
+
+      const material = object.material;
+      if (!material) return;
+
       // Blender exports textures with default filtering; raising the anisotropy
       // keeps the floor and the rug from smearing at a grazing angle.
-      const map = object.material && object.material.map;
-      if (map) map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      if (material.map) {
+        material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      }
+
+      const slot = slotsByMaterial.get(material.name);
+      if (slot && !emissiveMaterials.has(slot)) {
+        material.emissive = new THREE.Color(EMISSIVE_SLOTS[slot].color);
+        emissiveMaterials.set(slot, material);
+      }
     });
 
     for (const name of BACKDROP_NODES) {
@@ -134,12 +249,16 @@ gltfLoader.load(
       backdrops.add(node);
     }
 
+    for (const name of NON_CASTING_NODES) {
+      const node = model.getObjectByName(name);
+      if (node) node.traverse((child) => { child.castShadow = false; });
+    }
+
     frameScene(model);
-    positionLampLight(model);
-    positionKeyLight(frameRadius);
+    positionPracticals(model);
     scene.add(model);
 
-    applyMood('day');
+    setMood(DEFAULT_MOOD, { immediate: true });
     loaderEl.classList.add('is-done');
   },
   (event) => {
@@ -210,44 +329,131 @@ function frameScene(model) {
   shadowCamera.near = 0.5;
   shadowCamera.far = radius * 6;
   shadowCamera.updateProjectionMatrix();
+
+  rimLight.position.setLength(radius * 2.4);
 }
 
-/** Places the point light right under the shade of the desk lamp. */
-function positionLampLight(model) {
-  const lamp = model.getObjectByName(LAMP_NODE);
-  if (!lamp) return;
-  const position = new THREE.Box3().setFromObject(lamp).getCenter(new THREE.Vector3());
-  lampLight.position.copy(position);
+/** Sits each practical light inside the mesh that represents its bulb. */
+function positionPracticals(model) {
+  const place = (light, nodeName) => {
+    const node = model.getObjectByName(nodeName);
+    if (!node) return;
+    const center = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+    light.position.copy(center);
+  };
+
+  place(deskLampLight, DESK_LAMP_NODE);
+  place(globeLampLight, GLOBE_LAMP_NODE);
 }
+
+// --- Moods ---
 
 /**
- * In the .blend the window is a mesh sitting on a solid wall, with no opening
- * cut through it: a light placed outside is blocked entirely by the wall and the
- * scene renders flat. So the key comes in through the open corner -- the same
- * side the camera looks from -- high and warm, like an afternoon render.
+ * The live lighting state. Mood changes ease this toward the target rather than
+ * snapping, so switching between times of day reads as a dissolve.
  */
-function positionKeyLight(radius) {
-  keyLight.position.set(-1, 1.9, 1).normalize().multiplyScalar(radius * 2.2);
-  keyLight.target.position.set(0, 0, 0);
-  keyLight.target.updateMatrixWorld();
+const activeMood = {
+  background: new THREE.Color(),
+  keyColor: new THREE.Color(),
+  keyDirection: new THREE.Vector3(),
+  fillColor: new THREE.Color(),
+  skyColor: new THREE.Color(),
+  groundColor: new THREE.Color(),
+  rimColor: new THREE.Color(),
+  exposure: 1,
+  envIntensity: 1,
+  keyIntensity: 1,
+  fillIntensity: 1,
+  ambientIntensity: 1,
+  rimIntensity: 0,
+  lampIntensity: 0,
+  globeIntensity: 0,
+  screenGlow: 1,
+  bulbGlow: 0,
+  ledGlow: 0,
+};
+
+const COLOR_KEYS = ['background', 'keyColor', 'fillColor', 'skyColor', 'groundColor', 'rimColor'];
+const SCALAR_KEYS = [
+  'exposure', 'envIntensity', 'keyIntensity', 'fillIntensity', 'ambientIntensity',
+  'rimIntensity', 'lampIntensity', 'globeIntensity', 'screenGlow', 'bulbGlow', 'ledGlow',
+];
+
+const TEMP_COLOR = new THREE.Color();
+const TEMP_VECTOR = new THREE.Vector3();
+
+let targetMood = MOODS[DEFAULT_MOOD];
+/** True while the lighting is still easing, which is the only time shadows move. */
+let moodChanging = true;
+
+/** In the browser the model is lit before the first frame, so `immediate` skips the ease. */
+function setMood(name, { immediate = false } = {}) {
+  targetMood = MOODS[name];
+  moodChanging = true;
+  if (immediate) easeMood(1);
 }
 
-// --- Day / night mood ---
+function easeMood(t) {
+  const target = targetMood;
 
-function applyMood(name) {
-  const mood = MOODS[name];
+  for (const key of COLOR_KEYS) {
+    activeMood[key].lerp(TEMP_COLOR.setHex(target[key]), t);
+  }
+  for (const key of SCALAR_KEYS) {
+    activeMood[key] += (target[key] - activeMood[key]) * t;
+  }
+  activeMood.keyDirection.lerp(TEMP_VECTOR.fromArray(target.keyDirection).normalize(), t);
 
-  scene.background = new THREE.Color(mood.background);
-  renderer.toneMappingExposure = mood.exposure;
+  writeMood();
+}
 
-  keyLight.color.setHex(mood.key.color);
-  keyLight.intensity = mood.key.intensity;
-  fillLight.color.setHex(mood.fill.color);
-  fillLight.intensity = mood.fill.intensity;
-  ambientLight.color.setHex(mood.ambient.sky);
-  ambientLight.groundColor.setHex(mood.ambient.ground);
-  ambientLight.intensity = mood.ambient.intensity;
-  lampLight.intensity = mood.lamp;
+/** How far the live lighting still is from the mood it is easing toward. */
+function moodDistance() {
+  let distance = 0;
+
+  for (const key of SCALAR_KEYS) {
+    distance += Math.abs(targetMood[key] - activeMood[key]);
+  }
+  for (const key of COLOR_KEYS) {
+    TEMP_COLOR.setHex(targetMood[key]);
+    distance += Math.abs(TEMP_COLOR.r - activeMood[key].r)
+      + Math.abs(TEMP_COLOR.g - activeMood[key].g)
+      + Math.abs(TEMP_COLOR.b - activeMood[key].b);
+  }
+
+  return distance;
+}
+
+function writeMood() {
+  scene.background = activeMood.background;
+  scene.environmentIntensity = activeMood.envIntensity;
+  renderer.toneMappingExposure = activeMood.exposure;
+
+  keyLight.color.copy(activeMood.keyColor);
+  keyLight.intensity = activeMood.keyIntensity;
+  keyLight.position.copy(activeMood.keyDirection).multiplyScalar(frameRadius * 2.2);
+  keyLight.target.position.set(0, 0, 0);
+  keyLight.target.updateMatrixWorld();
+
+  fillLight.color.copy(activeMood.fillColor);
+  fillLight.intensity = activeMood.fillIntensity;
+
+  ambientLight.color.copy(activeMood.skyColor);
+  ambientLight.groundColor.copy(activeMood.groundColor);
+  ambientLight.intensity = activeMood.ambientIntensity;
+
+  rimLight.color.copy(activeMood.rimColor);
+  rimLight.intensity = activeMood.rimIntensity;
+
+  deskLampLight.intensity = activeMood.lampIntensity;
+  globeLampLight.intensity = activeMood.globeIntensity;
+  // A shadow-casting point light costs six render passes, one per cube face.
+  // With the lamp off during the day there is nothing for it to shadow.
+  deskLampLight.castShadow = activeMood.lampIntensity > 0.05;
+
+  for (const [slot, material] of emissiveMaterials) {
+    material.emissiveIntensity = activeMood[slot];
+  }
 }
 
 for (const button of document.querySelectorAll('#controls button')) {
@@ -255,7 +461,7 @@ for (const button of document.querySelectorAll('#controls button')) {
     const active = document.querySelector('#controls .is-active');
     if (active) active.classList.remove('is-active');
     button.classList.add('is-active');
-    applyMood(button.dataset.time);
+    setMood(button.dataset.mood);
   });
 }
 
@@ -284,7 +490,27 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 
+const clock = new THREE.Clock();
+
 renderer.setAnimationLoop(() => {
+  if (moodChanging) {
+    // Exponential ease, so the transition takes the same time whatever the
+    // framerate. Clamped because a backgrounded tab can hand back a huge delta.
+    const delta = Math.min(clock.getDelta(), 0.1);
+    easeMood(1 - Math.pow(0.001, delta / MOOD_TRANSITION));
+
+    // The shadow maps only need redrawing while the lights are actually moving.
+    // Orbiting does not affect them, so once the mood settles they stay frozen
+    // and every frame after that is a single pass over the scene.
+    renderer.shadowMap.needsUpdate = true;
+    if (moodDistance() < 1e-3) {
+      easeMood(1);
+      moodChanging = false;
+    }
+  } else {
+    clock.getDelta();
+  }
+
   controls.update();
   renderer.render(scene, camera);
 });
@@ -292,5 +518,5 @@ renderer.setAnimationLoop(() => {
 // Development only: lets you inspect and tweak the lights or the framing from
 // the browser console without reloading.
 if (import.meta.env.DEV) {
-  window.__viewer = { scene, camera, controls, renderer };
+  window.__viewer = { scene, camera, controls, renderer, activeMood, setMood };
 }
