@@ -4,6 +4,13 @@ Web viewer for an isometric home studio modeled in Blender, running in real time
 on Three.js. The room can be orbited, and the lighting switches between three
 times of day: day, sunset and night.
 
+- **Live viewer:** [my-home-studio-3d.vercel.app](https://my-home-studio-3d.vercel.app/)
+- **Final Cycles renders:** [Isometric Home Studio — 3D Diorama, on Behance](https://www.behance.net/gallery/254294013/Isometric-Home-Studio-3D-Diorama)
+
+The renders are worth opening alongside the viewer: they are the reference the
+lighting below is trying to reach, and the gap between them is the gap between
+path tracing and a rasterizer running at 60fps.
+
 ## Running it
 
 ```bash
