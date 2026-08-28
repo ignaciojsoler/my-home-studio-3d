@@ -1,12 +1,12 @@
 /**
- * Convierte el .glb crudo exportado de Blender en un modelo liviano para web.
+ * Turns the raw .glb exported from Blender into a web-sized model.
  *
- * El export original pesa ~68 MB, casi todo en tres texturas 4K (dos de ellas
- * mapas de displacement en 16 bits que Blender enchufa como base color).
- * Sharp no puede recomprimirlas directamente por el bit depth, asi que las
- * normalizamos a sRGB de 8 bits antes de reescalar y pasar a WebP.
+ * The raw export runs to ~70 MB, nearly all of it three 4K textures -- two of
+ * them 16-bit displacement maps that Blender ends up wiring in as base color.
+ * Sharp cannot recompress those directly at that bit depth, so we normalize them
+ * to 8-bit sRGB before resizing and converting to WebP.
  *
- * Uso: node scripts/optimize-model.mjs <entrada.glb> <salida.glb>
+ * Usage: node scripts/optimize-model.mjs <input.glb> <output.glb>
  */
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -18,7 +18,7 @@ const MAX_TEXTURE_SIZE = 1024;
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) {
-  console.error('Uso: node scripts/optimize-model.mjs <entrada.glb> <salida.glb>');
+  console.error('Usage: node scripts/optimize-model.mjs <input.glb> <output.glb>');
   process.exit(1);
 }
 
@@ -39,7 +39,7 @@ for (const texture of document.getRoot().listTextures()) {
 
   const data = await pipeline.toBuffer();
   texture.setImage(new Uint8Array(data)).setMimeType('image/webp');
-  const name = texture.getName() || '(sin nombre)';
+  const name = texture.getName() || '(unnamed)';
   console.log(`  ${name}: ${(before / 1048576).toFixed(1)} MB -> ${(data.length / 1024).toFixed(0)} KB`);
 }
 

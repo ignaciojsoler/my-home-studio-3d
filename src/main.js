@@ -7,9 +7,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 const MODEL_URL = 'models/home-studio.glb';
 
 /**
- * Los dos ambientes replican los renders de Blender: la version "tarde", con sol
- * calido entrando por la ventana, y la "noche", apoyada en la lampara del
- * escritorio.
+ * The two moods mirror the Blender renders: a daytime one with warm afternoon
+ * light, and a night one carried by the desk lamp.
  */
 const MOODS = {
   day: {
@@ -30,13 +29,16 @@ const MOODS = {
   },
 };
 
-// Malla de la lampara de escritorio, usada para ubicar la luz calida.
+// Desk lamp mesh, used to place the warm point light. The Blender object names
+// carry spaces, which GLTFLoader turns into underscores.
 const LAMP_NODE = 'Luz_lampara';
 
 /**
- * Mallas auxiliares del .blend: los backdrops de fondo y el volumen que hacia de
- * luz de area. Solo funcionan desde la camara fija de Blender; al orbitar quedan
- * atravesando la escena, asi que las apagamos y recreamos la luz con Three.js.
+ * Helper meshes from the .blend: the background backdrops and the box that used
+ * to act as an area light. They only work from Blender's fixed camera -- once
+ * you orbit they cut straight through the scene -- so we switch them off and
+ * light the room with Three.js instead. Names absent from a given export are
+ * simply skipped.
  */
 const BACKDROP_NODES = ['Bg_dia', 'Bg_noche', 'Luz_cubo'];
 
@@ -50,10 +52,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
 
-// Camara ortografica: es lo que conserva el look isometrico del render original.
-// Las paredes del modelo estan en +X (la de la ventana) y en -Z (la del
-// escritorio), asi que la esquina abierta -- y la vista del render -- queda en
-// el cuadrante (-X, +Z).
+// An orthographic camera is what preserves the isometric look of the original
+// render. The room's walls sit at +X (the one with the window) and -Z (the one
+// with the desk), so the open corner -- and the render's viewpoint -- is the
+// (-X, +Z) quadrant.
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 camera.position.set(-14, 12, 14);
 
@@ -61,16 +63,15 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.enablePan = false;
-// La habitacion es una caja abierta: si la camara baja o rota de mas se ve por
-// detras de las paredes. Los limites de azimut se fijan alrededor de la vista
-// inicial en frameScene(), una vez que sabemos hacia donde quedo mirando.
+// The room is an open box: drop or swing the camera too far and you see the
+// walls from behind. The azimuth limits are pinned around the starting view in
+// frameScene(), once we know where the camera ended up looking.
 controls.minPolarAngle = Math.PI * 0.12;
 controls.maxPolarAngle = Math.PI * 0.46;
 
-// --- Luces ---
+// --- Lights ---
 
 const keyLight = new THREE.DirectionalLight(0xffffff, 1);
-keyLight.position.set(9, 12, 6);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.bias = -0.0008;
@@ -84,26 +85,26 @@ scene.add(fillLight);
 const ambientLight = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
 scene.add(ambientLight);
 
-// Luz calida de la lampara de escritorio, posicionada una vez cargado el modelo.
+// Warm desk lamp light, positioned once the model has loaded.
 const lampLight = new THREE.PointLight(0xffb867, 0, 9, 2);
 lampLight.castShadow = true;
 lampLight.shadow.mapSize.set(1024, 1024);
 lampLight.shadow.bias = -0.005;
 scene.add(lampLight);
 
-// Reflejos suaves en metales y plasticos, sin depender de un HDRI externo. A
-// intensidad plena este entorno ilumina todo por igual y aplana la escena, asi
-// que se aplica bien bajo (ver ENV_INTENSITY) y solo aporta el especular.
+// Soft highlights on metals and plastics, without pulling in an external HDRI.
+// At full strength this environment lights everything evenly and flattens the
+// scene out completely, so it is dialed right down and only feeds the speculars.
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.28;
 
-// --- Carga del modelo ---
+// --- Model loading ---
 
 const loaderEl = document.querySelector('#loader');
 const loaderFill = document.querySelector('.loader__fill');
 
-// three empaqueta el decodificador Draco por su cuenta: no hace falta hostearlo.
+// three ships the Draco decoder itself, so there is nothing to host alongside.
 const dracoLoader = new DRACOLoader();
 const gltfLoader = new GLTFLoader().setDRACOLoader(dracoLoader);
 
@@ -120,8 +121,8 @@ gltfLoader.load(
       if (!object.isMesh) return;
       object.castShadow = true;
       object.receiveShadow = true;
-      // Blender exporta las texturas con filtrado por defecto; subir la
-      // anisotropia evita que el piso y la alfombra se vean lavados en escorzo.
+      // Blender exports textures with default filtering; raising the anisotropy
+      // keeps the floor and the rug from smearing at a grazing angle.
       const map = object.material && object.material.map;
       if (map) map.anisotropy = renderer.capabilities.getMaxAnisotropy();
     });
@@ -146,14 +147,14 @@ gltfLoader.load(
     loaderFill.style.width = (event.loaded / event.total) * 100 + '%';
   },
   (error) => {
-    console.error('No se pudo cargar el modelo:', error);
-    document.querySelector('.loader__text').textContent = 'No se pudo cargar el modelo.';
+    console.error('Could not load the model:', error);
+    document.querySelector('.loader__text').textContent = 'Could not load the model.';
   },
 );
 
 /**
- * Mide la habitacion ignorando los planos de fondo, que son mucho mas grandes
- * que la escena y arrastrarian el centro y el encuadre fuera de cuadro.
+ * Measures the room while ignoring the backdrop planes, which are far larger
+ * than the scene and would drag the center and the framing out of shot.
  */
 function measureRoom(model) {
   const box = new THREE.Box3();
@@ -169,7 +170,7 @@ function measureRoom(model) {
   return box;
 }
 
-/** Centra el modelo en el origen y ajusta el encuadre de la camara ortografica. */
+/** Centers the model on the origin and fits the orthographic framing to it. */
 function frameScene(model) {
   const box = measureRoom(model);
   const center = box.getCenter(new THREE.Vector3());
@@ -177,8 +178,8 @@ function frameScene(model) {
 
   model.position.sub(center);
   model.position.y += size.y / 2;
-  // Las luces se ubican a partir de posiciones del mundo, asi que el recentrado
-  // tiene que estar aplicado antes de medirlas.
+  // The lights are placed from world positions, so the recentering has to be
+  // applied before anything measures them.
   model.updateMatrixWorld(true);
 
   const radius = size.length() / 2;
@@ -193,14 +194,14 @@ function frameScene(model) {
   frameRadius = radius;
   resize();
 
-  // Un cuarto de vuelta a cada lado de la vista inicial: alcanza para mirar la
-  // escena desde otro angulo sin llegar a ver el reverso de las paredes.
+  // A quarter turn either side of the starting view: enough to look around
+  // without ever reaching the back of the walls.
   controls.update();
   const azimuth = controls.getAzimuthalAngle();
   controls.minAzimuthAngle = azimuth - Math.PI * 0.28;
   controls.maxAzimuthAngle = azimuth + Math.PI * 0.28;
 
-  // La sombra direccional necesita un volumen ajustado al modelo o se pixela.
+  // The directional shadow needs a volume fitted to the model or it goes blocky.
   const shadowCamera = keyLight.shadow.camera;
   shadowCamera.left = -radius;
   shadowCamera.right = radius;
@@ -211,7 +212,7 @@ function frameScene(model) {
   shadowCamera.updateProjectionMatrix();
 }
 
-/** Ubica la luz puntual justo debajo de la pantalla de la lampara del escritorio. */
+/** Places the point light right under the shade of the desk lamp. */
 function positionLampLight(model) {
   const lamp = model.getObjectByName(LAMP_NODE);
   if (!lamp) return;
@@ -220,10 +221,10 @@ function positionLampLight(model) {
 }
 
 /**
- * En el .blend la ventana es una malla sobre un muro macizo, sin hueco: una luz
- * puesta del lado de afuera queda enteramente tapada por la pared y la escena
- * se ve plana. Por eso la llave entra por la esquina abierta -- el mismo lado
- * desde el que mira la camara --, alta y calida, como la de un render de tarde.
+ * In the .blend the window is a mesh sitting on a solid wall, with no opening
+ * cut through it: a light placed outside is blocked entirely by the wall and the
+ * scene renders flat. So the key comes in through the open corner -- the same
+ * side the camera looks from -- high and warm, like an afternoon render.
  */
 function positionKeyLight(radius) {
   keyLight.position.set(-1, 1.9, 1).normalize().multiplyScalar(radius * 2.2);
@@ -231,7 +232,7 @@ function positionKeyLight(radius) {
   keyLight.target.updateMatrixWorld();
 }
 
-// --- Modo tarde / noche ---
+// --- Day / night mood ---
 
 function applyMood(name) {
   const mood = MOODS[name];
@@ -261,13 +262,13 @@ for (const button of document.querySelectorAll('#controls button')) {
 // --- Loop ---
 
 function resize() {
-  // Medimos el canvas y no window: asi el visor tambien funciona embebido.
+  // Measure the canvas rather than the window, so the viewer also works embedded.
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
   const aspect = width / height;
 
-  // En pantallas angostas el encuadre se abre para que la habitacion entre entera.
+  // On narrow screens the framing widens so the whole room still fits.
   const halfHeight = frameRadius * (aspect < 1 ? 0.95 / aspect : 0.95);
   const halfWidth = halfHeight * aspect;
 
@@ -288,8 +289,8 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-// Solo en desarrollo: permite inspeccionar y ajustar luces o encuadre desde la
-// consola del navegador sin tener que recargar.
+// Development only: lets you inspect and tweak the lights or the framing from
+// the browser console without reloading.
 if (import.meta.env.DEV) {
   window.__viewer = { scene, camera, controls, renderer };
 }

@@ -1,57 +1,56 @@
 # Home Studio 3D
 
-Visor web del home studio isométrico modelado en Blender, corriendo en tiempo real
-sobre Three.js. La habitación se puede orbitar y alternar entre la iluminación de
-tarde y la de noche.
+Web viewer for an isometric home studio modeled in Blender, running in real time
+on Three.js. The room can be orbited, and the lighting switches between an
+afternoon and a night mood.
 
-## Correr el proyecto
+## Running it
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Del .blend a la web
+## From .blend to the web
 
-El modelo se exporta desde Blender como **glTF Binary (.glb)** con *+Y Up*,
-modificadores aplicados y compresión Draco. Ese export crudo pesa unos 68 MB,
-casi todo en tres texturas de 4K: dos son mapas de displacement de 16 bits que
-Blender termina enchufando como *base color*, y en la web no aportan detalle a
-esa resolución.
+The model is exported from Blender as **glTF Binary (.glb)** with *+Y Up*,
+modifiers applied and Draco compression. That raw export weighs about 70 MB,
+nearly all of it three 4K textures: two are 16-bit displacement maps that Blender
+ends up wiring in as *base color*, and at that resolution they add no detail on
+the web.
 
-`scripts/optimize-model.mjs` los normaliza a sRGB de 8 bits, los reescala a 1K y
-los pasa a WebP, y después deduplica geometría y vuelve a comprimir con Draco:
+`scripts/optimize-model.mjs` normalizes them to 8-bit sRGB, resizes them to 1K
+and converts them to WebP, then dedupes the geometry and recompresses with Draco:
 
 ```bash
-npm run optimize -- "ruta/al/export.glb" public/models/home-studio.glb
+npm run optimize -- "path/to/export.glb" public/models/home-studio.glb
 ```
 
-Resultado: **68 MB → ~620 KB**, con 14k triángulos.
+Result: **~70 MB → ~1.2 MB**, at 240k triangles.
 
-## Qué se recrea del lado de Three.js
+## What gets rebuilt on the Three.js side
 
-glTF transporta geometría, jerarquía, UVs y materiales PBR, pero no la
-iluminación de Cycles. Todo lo que sigue se reconstruye en `src/main.js`:
+glTF carries geometry, hierarchy, UVs and PBR materials, but not the Cycles
+lighting. Everything below is reconstructed in `src/main.js`:
 
-- **Cámara ortográfica**, que es lo que conserva la proyección isométrica del
-  render. Las paredes del modelo están en `+X` (la de la ventana) y en `-Z` (la
-  del escritorio), así que la vista arranca en la esquina abierta `(-X, +Z)`.
-- **Luces.** La ventana es una malla sobre un muro macizo, sin hueco: una luz
-  puesta afuera queda tapada por la pared. La llave entra por la esquina abierta,
-  alta y cálida, más un relleno frío y una hemisférica de ambiente. La lámpara de
-  escritorio es una `PointLight` ubicada a partir de la malla `Luz_lampara`.
-- **Entorno.** `RoomEnvironment` aporta el especular de metales y plásticos, pero
-  a intensidad plena ilumina todo por igual y aplana la escena — va a `0.28` vía
-  `scene.environmentIntensity`.
-- **Mallas auxiliares apagadas.** `Bg_dia`, `Bg_noche` y `Luz_cubo` solo
-  funcionan desde la cámara fija de Blender; al orbitar quedan atravesando la
-  escena.
+- **Orthographic camera**, which is what preserves the render's isometric
+  projection. The model's walls sit at `+X` (the window one) and `-Z` (the desk
+  one), so the view opens on the open corner, `(-X, +Z)`.
+- **Lights.** The window is a mesh on a solid wall, with no opening cut through
+  it: a light placed outside is blocked entirely by the wall. The key comes in
+  through the open corner, high and warm, alongside a cool fill and a hemisphere
+  ambient. The desk lamp is a `PointLight` placed from the `Luz_lampara` mesh.
+- **Environment.** `RoomEnvironment` supplies the speculars on metals and
+  plastics, but at full strength it lights everything evenly and flattens the
+  scene — it runs at `0.28` via `scene.environmentIntensity`.
+- **Helper meshes switched off.** `Bg_dia`, `Bg_noche` and `Luz_cubo` only work
+  from Blender's fixed camera; once you orbit they cut through the scene.
 
-## Deploy
+## Deploying
 
 ```bash
 npm run build
 ```
 
-El build sale con rutas relativas, así que `dist/` se puede publicar tal cual en
-GitHub Pages o cualquier hosting estático.
+The build emits relative paths, so `dist/` can be published as-is to GitHub Pages
+or any static host.

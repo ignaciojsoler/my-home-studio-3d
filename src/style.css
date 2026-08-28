@@ -46,7 +46,7 @@ html, body {
   color: var(--ui-dim);
 }
 
-/* --- Botones dia / noche --- */
+/* --- Day / night toggle --- */
 
 #controls {
   position: fixed;
@@ -90,7 +90,7 @@ html, body {
   pointer-events: none;
 }
 
-/* --- Pantalla de carga --- */
+/* --- Loading screen --- */
 
 #loader {
   position: fixed;
