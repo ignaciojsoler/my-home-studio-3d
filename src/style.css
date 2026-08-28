@@ -1,0 +1,133 @@
+:root {
+  --ui-fg: #f4efe6;
+  --ui-dim: rgba(244, 239, 230, 0.62);
+  --ui-panel: rgba(20, 22, 26, 0.55);
+  --ui-border: rgba(244, 239, 230, 0.16);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: #2b3138;
+  color: var(--ui-fg);
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* --- HUD --- */
+
+#hud {
+  position: fixed;
+  top: clamp(16px, 3vw, 40px);
+  left: clamp(16px, 3vw, 40px);
+  pointer-events: none;
+}
+
+#hud h1 {
+  font-size: clamp(1.35rem, 3.4vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+#hud p {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--ui-dim);
+}
+
+/* --- Botones dia / noche --- */
+
+#controls {
+  position: fixed;
+  bottom: clamp(16px, 3vw, 40px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-panel);
+  backdrop-filter: blur(12px);
+}
+
+#controls button {
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-dim);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+#controls button:hover { color: var(--ui-fg); }
+
+#controls button.is-active {
+  background: rgba(244, 239, 230, 0.14);
+  color: var(--ui-fg);
+}
+
+#hint {
+  position: fixed;
+  bottom: clamp(16px, 3vw, 40px);
+  right: clamp(16px, 3vw, 40px);
+  font-size: 0.72rem;
+  color: var(--ui-dim);
+  pointer-events: none;
+}
+
+/* --- Pantalla de carga --- */
+
+#loader {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  background: #2b3138;
+  transition: opacity 0.6s ease;
+}
+
+#loader.is-done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loader__bar {
+  width: 180px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(244, 239, 230, 0.15);
+}
+
+.loader__fill {
+  width: 0%;
+  height: 100%;
+  background: #e8c99b;
+  transition: width 0.3s ease;
+}
+
+.loader__text {
+  font-size: 0.78rem;
+  color: var(--ui-dim);
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  #hint { display: none; }
+}

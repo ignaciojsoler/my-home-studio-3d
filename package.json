@@ -1,0 +1,27 @@
+{
+  "name": "my-home-studio-3d",
+  "version": "1.0.0",
+  "description": "Home studio isometrico modelado en Blender, renderizado en tiempo real con Three.js.",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "optimize": "node scripts/optimize-model.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.4.2",
+    "@gltf-transform/extensions": "^4.4.2",
+    "@gltf-transform/functions": "^4.4.2",
+    "draco3dgltf": "^1.5.7",
+    "sharp": "^0.35.4",
+    "vite": "^8.2.2"
+  }
+}

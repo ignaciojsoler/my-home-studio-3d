@@ -1,0 +1,26 @@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Home Studio 3D — Ignacio Soler</title>
+<meta name="description" content="Home studio isométrico modelado en Blender, en tiempo real sobre Three.js." />
+<link rel="stylesheet" href="./src/style.css" />
+
+<canvas id="scene"></canvas>
+
+<div id="loader">
+  <div class="loader__bar"><div class="loader__fill"></div></div>
+  <p class="loader__text">Cargando el estudio…</p>
+</div>
+
+<header id="hud">
+  <h1>Home Studio</h1>
+  <p>Modelado en Blender · Ignacio Soler</p>
+</header>
+
+<div id="controls">
+  <button type="button" data-time="day" class="is-active">Tarde</button>
+  <button type="button" data-time="night">Noche</button>
+</div>
+
+<p id="hint">Arrastrá para girar · scroll para acercar</p>
+
+<script type="module" src="./src/main.js"></script>
