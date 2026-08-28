@@ -122,6 +122,30 @@ html, body {
   transition: width 0.3s ease;
 }
 
+/*
+ * Used when the host serves the model compressed and drops Content-Length, so
+ * there is no total to measure the download against. The bar sweeps instead of
+ * filling: it still reads as "working" without claiming progress it cannot know.
+ */
+#loader.is-indeterminate .loader__fill {
+  width: 40%;
+  transition: none;
+  animation: loader-sweep 1.1s ease-in-out infinite;
+}
+
+@keyframes loader-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #loader.is-indeterminate .loader__fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
 .loader__text {
   font-size: 0.78rem;
   color: var(--ui-dim);

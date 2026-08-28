@@ -90,6 +90,11 @@ const DEFAULT_MOOD = 'day';
 // How long a mood change takes to settle, in seconds.
 const MOOD_TRANSITION = 0.7;
 
+// Shortest time the loading screen stays up, in milliseconds. The model is small
+// enough to arrive almost instantly on a fast connection, and without a floor
+// the overlay just blinks.
+const MIN_LOADER_TIME = 600;
+
 // Meshes whose position drives a light. GLTFLoader turns the spaces in the
 // Blender object names into underscores.
 const DESK_LAMP_NODE = 'Luz_lampara';
@@ -213,6 +218,34 @@ const emissiveMaterials = new Map();
 
 let frameRadius = 10;
 
+const loadStart = performance.now();
+
+/**
+ * Fades the loading screen out.
+ *
+ * Two things have to happen first. Shaders are compiled up front, because
+ * dropping the overlay the moment the download finishes reveals an empty canvas
+ * while the GPU is still building programs -- on a phone that is a visible
+ * stall. And the overlay is held for a short minimum, so a fast load reads as a
+ * transition rather than a flash.
+ */
+async function revealScene() {
+  loaderEl.classList.remove('is-indeterminate');
+  loaderFill.style.width = '100%';
+
+  try {
+    await renderer.compileAsync(scene, camera);
+  } catch (error) {
+    // Precompiling is an optimization, never a requirement. If it fails the
+    // scene still renders, so log it and get out of the way rather than leaving
+    // the visitor stuck behind the overlay.
+    console.warn('Shader precompile failed, revealing anyway:', error);
+  }
+
+  const elapsed = performance.now() - loadStart;
+  setTimeout(() => loaderEl.classList.add('is-done'), Math.max(0, MIN_LOADER_TIME - elapsed));
+}
+
 gltfLoader.load(
   MODEL_URL,
   (gltf) => {
@@ -259,10 +292,17 @@ gltfLoader.load(
     scene.add(model);
 
     setMood(DEFAULT_MOOD, { immediate: true });
-    loaderEl.classList.add('is-done');
+    revealScene();
   },
   (event) => {
-    if (!event.lengthComputable) return;
+    // Hosts that serve the model compressed tend to drop Content-Length, and
+    // without it three cannot report a total to count against. Vercel does
+    // exactly this, so the bar falls back to an indeterminate sweep instead of
+    // sitting at zero for the whole download.
+    if (!event.lengthComputable || !event.total) {
+      loaderEl.classList.add('is-indeterminate');
+      return;
+    }
     loaderFill.style.width = (event.loaded / event.total) * 100 + '%';
   },
   (error) => {
