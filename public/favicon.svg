@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!--
+    The room reduced to its silhouette: a wood floor with the two walls rising
+    behind it, seen from the same open corner as the viewer. Three flat shapes
+    and nothing else, so it still reads at 16px in a tab strip.
+  -->
+  <rect width="32" height="32" rx="7" fill="#2b3138"/>
+  <g>
+    <!-- Left wall, catching the key light. -->
+    <path d="M5 10.5 L16 4.5 L16 17 L5 22.5 Z" fill="#e9d3ab"/>
+    <!-- Right wall, turned away from it. -->
+    <path d="M27 10.5 L16 4.5 L16 17 L27 22.5 Z" fill="#c2a179"/>
+    <!-- Floor. -->
+    <path d="M16 17 L27 22.5 L16 28 L5 22.5 Z" fill="#a9713f"/>
+  </g>
+  <!-- The desk lamp, the one warm point in the room at night. -->
+  <circle cx="10.4" cy="16.1" r="1.5" fill="#ffc46b"/>
+</svg>
